@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+
+  <groupId>com.example</groupId>
+  <artifactId>aot-otel-repro</artifactId>
+  <version>0.0.1-SNAPSHOT</version>
+  <name>aot-otel-repro</name>
+  <description>Minimal reproducer: AOT process-aot goal fails to compile generated OTLP bean
+    definitions because spring-boot-starter-opentelemetry declares the exporter/bridge at runtime scope</description>
+
+  <parent>
+    <groupId>org.springframework.boot</groupId>
+    <artifactId>spring-boot-starter-parent</artifactId>
+    <version>4.1.0</version>
+    <relativePath/>
+  </parent>
+
+  <properties>
+    <java.version>21</java.version>
+  </properties>
+
+  <dependencies>
+    <!-- Minimal web app so there is an ApplicationContext to AOT-process -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+
+    <!--
+      The official Spring Boot OpenTelemetry starter. Its POM pulls in:
+        - io.micrometer:micrometer-tracing-bridge-otel  (scope: runtime)
+        - io.opentelemetry:opentelemetry-exporter-otlp  (scope: runtime)
+      Both are ONLY on the runtime classpath, not the compile classpath.
+    -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-opentelemetry</artifactId>
+    </dependency>
+
+    <!--
+      Minimal Spring Data MongoDB. Declaring a Repository interface causes Spring Data's
+      AOT repository processing to run during process-aot, which fully refreshes the
+      application context in AOT mode and contributes the OpenTelemetry/OTLP bean
+      definitions (OtlpLoggingConfigurations__BeanDefinitions,
+      OpenTelemetryPropagationConfigurations__BeanDefinitions, ...). Those generated
+      sources import runtime-scoped OTel types and fail to compile.
+    -->
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-mongodb</artifactId>
+    </dependency>
+  </dependencies>
+
+  <build>
+    <plugins>
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+        <!--
+          AOT is NOT enabled by default. This explicit execution binds the
+          process-aot goal, which generates *__BeanDefinitions.java sources
+          that `import` the OTLP exporter / OTel tracing types. Those generated
+          sources are then compiled against the COMPILE classpath, where the
+          runtime-scoped OTel artifacts are absent -> compilation failure.
+        -->
+        <executions>
+          <execution>
+            <id>process-aot</id>
+            <goals>
+              <goal>process-aot</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>
+
+
